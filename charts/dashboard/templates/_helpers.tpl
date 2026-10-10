@@ -299,6 +299,21 @@ those flags needs infrastructure the switch provides.
 {{- if and .Values.drivers.install (trim (include "dashboard.requirements" .)) }}true{{ end }}
 {{- end }}
 
+{{/* True when the init Job creates the SmartAI service account. */}}
+{{- define "dashboard.serviceUserEnabled" -}}
+{{- if and .Values.init.enabled .Values.serviceUser.create }}true{{ end }}
+{{- end }}
+
+{{/* Where the service account's password comes from, as {name, key}. */}}
+{{- define "dashboard.serviceUserPasswordRef" -}}
+{{- $u := .Values.serviceUser }}
+{{- if $u.existingSecret }}
+{{- dict "name" $u.existingSecret "key" $u.existingSecretPasswordKey | toJson }}
+{{- else }}
+{{- dict "name" (include "dashboard.secretName" .) "key" "service-password" | toJson }}
+{{- end }}
+{{- end }}
+
 {{- define "dashboard.validate" -}}
 {{- $m := .Values.metastore }}
 {{- if not (has $m.type (list "postgresql" "mysql")) }}
@@ -332,6 +347,12 @@ those flags needs infrastructure the switch provides.
 {{- end }}
 {{- if not (has .Values.valkeyConnection.tls.certReqs (list "required" "optional" "none")) }}
 {{- fail "valkeyConnection.tls.certReqs must be required, optional or none" }}
+{{- end }}
+{{- if and .Values.serviceUser.existingSecret .Values.serviceUser.password }}
+{{- fail "set serviceUser.password or serviceUser.existingSecret, not both" }}
+{{- end }}
+{{- if and .Values.admin.create .Values.serviceUser.create (eq .Values.admin.username .Values.serviceUser.username) }}
+{{- fail "admin.username and serviceUser.username must differ" }}
 {{- end }}
 {{- if and .Values.alerts.enabled (not .Values.worker.enabled) }}
 {{- fail "alerts.enabled needs worker.enabled: the Celery worker is what executes alerts and reports" }}
@@ -404,8 +425,8 @@ those flags needs infrastructure the switch provides.
 
 {{/*
 The files under /etc/superset/secrets, each projected from wherever it lives.
-Every Superset container mounts this; `admin` adds the admin password (the
-init Job only).
+Every Superset container mounts this; `admin` adds the admin password and
+`serviceUser` the service account's (the init Job only).
 */}}
 {{- define "dashboard.secretSources" -}}
 {{- $ctx := .ctx }}
@@ -425,6 +446,14 @@ init Job only).
       - key: admin-password
         path: admin-password
       {{- end }}
+{{- if .serviceUser }}
+{{- $ref := include "dashboard.serviceUserPasswordRef" $ctx | fromJson }}
+- secret:
+    name: {{ $ref.name }}
+    items:
+      - key: {{ $ref.key }}
+        path: service-password
+{{- end }}
 {{- if or $v.auth.existingSecret $v.auth.previousSecretKey }}
 - secret:
     name: {{ $main }}
@@ -579,7 +608,7 @@ init Job only).
   mountPath: /tmp
 {{- end }}
 
-{{/* Pod volumes. `admin` projects the admin password as well (init Job only). */}}
+{{/* Pod volumes. `admin` and `serviceUser` project those passwords as well (init Job only). */}}
 {{- define "dashboard.volumes" -}}
 {{- $ctx := .ctx }}
 {{- $v := $ctx.Values }}

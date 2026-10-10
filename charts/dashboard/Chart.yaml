@@ -3,7 +3,7 @@ annotations:
   licenses: Apache-2.0
   images: |
     - name: superset
-      image: docker.io/apache/superset:6.1.0
+      image: docker.io/talexie/smartai-superset:6.1.0
 
 apiVersion: v2
 name: dashboard
@@ -30,5 +30,5 @@ dependencies:
 # changes, the Drupal StatefulSet and PVCs are gone, and the metastore is no
 # longer created here — point `metastore` at an existing PostgreSQL (for
 # example the timescaledb chart in this repository).
-version: 0.2.1
+version: 0.2.2
 appVersion: "6.1.0"

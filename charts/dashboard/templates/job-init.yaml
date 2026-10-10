@@ -56,6 +56,25 @@ spec:
             - name: ADMIN_RESET_PASSWORD
               value: {{ .Values.admin.resetPasswordOnUpgrade | quote }}
             {{- end }}
+            {{- $service := include "dashboard.serviceUserEnabled" . }}
+            - name: SERVICE_CREATE
+              value: {{ ternary "true" "false" (eq $service "true") | quote }}
+            {{- if $service }}
+            {{- with .Values.serviceUser }}
+            - name: SERVICE_USERNAME
+              value: {{ .username | quote }}
+            - name: SERVICE_FIRST_NAME
+              value: {{ .firstName | quote }}
+            - name: SERVICE_LAST_NAME
+              value: {{ .lastName | quote }}
+            - name: SERVICE_EMAIL
+              value: {{ .email | quote }}
+            - name: SERVICE_PASSWORD_FILE
+              value: {{ include "dashboard.secretDir" $ }}/service-password
+            - name: SERVICE_RESET_PASSWORD
+              value: {{ .resetPasswordOnUpgrade | quote }}
+            {{- end }}
+            {{- end }}
           {{- with .Values.extraEnvFrom }}
           envFrom:
             {{- toYaml . | nindent 12 }}
@@ -65,5 +84,5 @@ spec:
           volumeMounts:
             {{- include "dashboard.volumeMounts" . | nindent 12 }}
       volumes:
-        {{- include "dashboard.volumes" (dict "ctx" . "admin" .Values.admin.create) | nindent 8 }}
+        {{- include "dashboard.volumes" (dict "ctx" . "admin" .Values.admin.create "serviceUser" (include "dashboard.serviceUserEnabled" .)) | nindent 8 }}
 {{- end }}

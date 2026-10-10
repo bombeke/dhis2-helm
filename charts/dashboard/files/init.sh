@@ -13,7 +13,12 @@ superset init
 
 if [ "${ADMIN_CREATE:-false}" = "true" ]; then
   echo "==> admin user"
-  python "${conf_dir}/create_admin.py"
+  python "${conf_dir}/create_admin.py" ADMIN
+fi
+
+if [ "${SERVICE_CREATE:-false}" = "true" ]; then
+  echo "==> service account"
+  python "${conf_dir}/create_admin.py" SERVICE
 fi
 
 echo "==> done"

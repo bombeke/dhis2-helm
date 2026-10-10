@@ -2,11 +2,15 @@
 # Apache Superset 6 — dashboards, SQL Lab, alerts & reports, embedding.
 # -----------------------------------------------------------------------------
 #
-# The upstream `lean` image, unmodified. It ships NO database drivers — not even
-# psycopg2 for its own metastore — so this chart installs them at pod start,
-# into a volume, as the unprivileged image user (see `drivers`). Nothing is
-# ever written into the image's filesystem: the root filesystem is read-only in
-# every container.
+# The SmartAI image (talexie/smartai-superset), built FROM apache/superset:6.1.0
+# with psycopg2-binary, clickhouse-connect and the `smartai_superset` SSO module
+# baked in, plus /app/docker/smartai-init.sh. The init Job does NOT run that script: it
+# passes the service account's password in an environment variable and on a
+# command line. The chart creates the same account itself (see `serviceUser`),
+# reading the password from a mounted Secret file. Because the drivers are in the image, `drivers.install` is
+# off. The image's own /app/pythonpath/superset_config.py is NOT used: the
+# chart points SUPERSET_CONFIG_PATH at its own, so configure SSO through
+# `configOverrides`. The root filesystem is read-only in every container.
 #
 # Where settings live:
 #   ConfigMap  superset_config.py (logic only), settings.json (everything this
@@ -41,7 +45,7 @@ commonAnnotations: {}
 # Superset does not support running an older image against a newer schema.
 image:
   registry: docker.io
-  repository: apache/superset
+  repository: talexie/smartai-superset
   tag: "6.1.0"
   # Optional. When set, the image is pulled by digest and the tag is only a
   # label for humans.
@@ -89,6 +93,28 @@ admin:
   # When true, an existing admin's password is reset to the value above on
   # every upgrade. Off by default: a password changed in the UI should not be
   # silently reverted by a `helm upgrade`.
+  resetPasswordOnUpgrade: false
+
+# The SmartAI service account: an Admin the SmartAI API signs in as to mint
+# guest tokens and turn on embedding. What the image's smartai-init.sh creates,
+# created here instead by the init Job, the same way as `admin`: only if
+# missing, with the password read from a mounted Secret file (never an
+# environment variable or argv). Give the SmartAI API the same username and
+# password (superset.username / superset.password).
+serviceUser:
+  create: true
+  username: smartai
+  firstName: SmartAI
+  lastName: Service
+  email: smartai-service@localhost
+  # Generated into the chart's Secret (key `service-password`) if empty; read
+  # it back with the command in NOTES.txt.
+  password: ""
+  # Or a Secret of yours. With auth.existingSecret and nothing here, that
+  # Secret must hold the `service-password` key.
+  existingSecret: ""
+  existingSecretPasswordKey: service-password
+  # As for `admin`: off, so a password rotated elsewhere is not reverted.
   resetPasswordOnUpgrade: false
 
 # -----------------------------------------------------------------------------
@@ -248,7 +274,9 @@ valkeyConnection:
 #         clickhouse-connect==0.15.1
 #   USER superset
 drivers:
-  install: true
+  # Off: the SmartAI image already ships psycopg2-binary and clickhouse-connect.
+  # Turn it on for the upstream apache/superset image.
+  install: false
   packages:
     # PostgreSQL and TimescaleDB (TimescaleDB is PostgreSQL to a client; use
     # the "PostgreSQL" connection type). Also the metastore driver when
@@ -344,6 +372,29 @@ configOverrides: {}
 #  10-oauth: |
 #    from flask_appbuilder.security.manager import AUTH_OAUTH
 #    AUTH_TYPE = AUTH_OAUTH
+#    import copy
+#    import os
+
+#    from flask_appbuilder.security.manager import AUTH_REMOTE_USER
+
+#    from smartai_superset import SmartAISecurityManager
+
+
+#    def _env(name: str, default: str = "") -> str:
+#        return os.environ.get(name, default)
+# ── sign-in: only through the SmartAI app ─────────────────────────────────────
+#    CUSTOM_SECURITY_MANAGER = SmartAISecurityManager
+#    AUTH_TYPE = AUTH_REMOTE_USER
+#    AUTH_USER_REGISTRATION = False
+#    SMARTAI_APP_URL = _env("SMARTAI_APP_URL", "http://localhost:5173")
+#    SMARTAI_INTERNAL_URL = _env("SMARTAI_INTERNAL_URL", "http://host.containers.internal:5000")
+#    SMARTAI_SSO_CLIENT_ID = _env("SMARTAI_SSO_CLIENT_ID", "superset")
+#    SMARTAI_SSO_CLIENT_SECRET = os.environ["SMARTAI_SSO_CLIENT_SECRET"]
+# ── embedding (guest tokens minted by the SmartAI API) ────────────────────────
+#    FEATURE_FLAGS = {"EMBEDDED_SUPERSET": True, "DASHBOARD_RBAC": True}
+#    GUEST_ROLE_NAME = _env("SUPERSET_GUEST_ROLE", "Gamma")
+
+
 
 # The same, but rendered into a Secret — for snippets that must hold a
 # credential (an OAuth client secret, say). Or name your own Secret, whose

@@ -25,6 +25,13 @@ Admin login: {{ .Values.admin.username }}
   kubectl get secret --namespace {{ .Release.Namespace }} {{ include "dashboard.secretName" . }} \
     -o jsonpath='{.data.admin-password}' | base64 -d
 {{- end }}
+{{- if include "dashboard.serviceUserEnabled" . }}
+{{- $ref := include "dashboard.serviceUserPasswordRef" . | fromJson }}
+
+SmartAI service account: {{ .Values.serviceUser.username }}
+  kubectl get secret --namespace {{ .Release.Namespace }} {{ $ref.name }} \
+    -o jsonpath='{.data.{{ $ref.key }}}' | base64 -d
+{{- end }}
 {{- if not .Values.auth.existingSecret }}
 
 SECRET_KEY encrypts every database password saved in Superset. The Secret
