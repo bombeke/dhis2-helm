@@ -2607,6 +2607,35 @@ entries:
       category: Analytics
       images: |
         - name: superset
+          image: docker.io/talexie/smartai-superset:6.1.0
+      licenses: Apache-2.0
+    apiVersion: v2
+    appVersion: 6.1.0
+    created: "2026-10-10T19:18:25.085468467Z"
+    dependencies:
+    - condition: valkey.enabled
+      name: valkey
+      repository: https://valkey.io/valkey-helm
+      version: ~0
+    description: Apache Superset 6 — web, Celery worker and beat — on the upstream
+      lean image, with an external PostgreSQL/MySQL metastore, Valkey for caching
+      and the Celery broker, database drivers for TimescaleDB/PostgreSQL and ClickHouse,
+      optional .supx extensions, embedding and alerts & reports.
+    digest: 7abd660ae48d42d8698283eaa853dcde781dea29df1549cb9dfd4a8f6b9eb3c7
+    keywords:
+    - superset
+    - dashboards
+    - analytics
+    - bi
+    name: dashboard
+    type: application
+    urls:
+    - https://github.com/bombeke/dhis2-helm/releases/download/dashboard-0.2.2/dashboard-0.2.2.tgz
+    version: 0.2.2
+  - annotations:
+      category: Analytics
+      images: |
+        - name: superset
           image: docker.io/apache/superset:6.1.0
       licenses: Apache-2.0
     apiVersion: v2
@@ -5363,4 +5392,4 @@ entries:
     urls:
     - https://github.com/bombeke/dhis2-helm/releases/download/web-0.1.0/web-0.1.0.tgz
     version: 0.1.0
-generated: "2026-09-21T20:50:08.67856026Z"
+generated: "2026-10-10T19:18:25.280665229Z"
