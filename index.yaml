@@ -4636,6 +4636,34 @@ entries:
     urls:
     - https://github.com/bombeke/dhis2-helm/releases/download/dashboard-0.1.0/dashboard-0.1.0.tgz
     version: 0.1.0
+  geoservice:
+  - annotations:
+      category: GIS
+      images: |
+        - name: pg_featureserv
+          image: docker.io/pramsey/pg_featureserv:20250917
+        - name: postgres
+          image: docker.io/library/postgres:18.7-alpine
+      licenses: Apache-2.0
+    apiVersion: v2
+    appVersion: 1.3.1
+    created: "2026-12-16T12:01:59.851486941Z"
+    description: GeoJSON feature service on pg_featureserv (OGC API - Features) over
+      an existing PostGIS database, with an idempotent schema step at every pod start
+      that creates and evolves the microplan_locations point table.
+    digest: 42bfc1e3d6458d5b614e5a2eece1b9aa71b476d1cf9bd45d17c20a9b5bd39198
+    keywords:
+    - geoservice
+    - pg_featureserv
+    - postgis
+    - geojson
+    - ogc-api-features
+    - microplanning
+    name: geoservice
+    type: application
+    urls:
+    - https://github.com/bombeke/dhis2-helm/releases/download/geoservice-0.1.0/geoservice-0.1.0.tgz
+    version: 0.1.0
   gravitino:
   - annotations:
       category: Database
@@ -5392,4 +5420,4 @@ entries:
     urls:
     - https://github.com/bombeke/dhis2-helm/releases/download/web-0.1.0/web-0.1.0.tgz
     version: 0.1.0
-generated: "2026-10-10T19:18:25.280665229Z"
+generated: "2026-12-16T12:02:00.12912974Z"
