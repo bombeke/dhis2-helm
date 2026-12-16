@@ -123,6 +123,45 @@ helm test catalog -n lake
 Clients connect to `http://catalog-gravitino.lake.svc:9001/iceberg`. Keep the
 `/iceberg` suffix.
 
+## Installing Geoservice
+[pg_featureserv](./charts/geoservice) serving PostGIS tables as GeoJSON (OGC API -
+Features) from an existing database, such as the [timescaledb chart](./charts/timescaledb).
+Before the server starts, every pod creates the `microplan_locations` table if it
+is missing and adds any missing columns. The step is idempotent. `id`,
+`settlement`, `latitude`, `longitude` and `geom` are always present. Any other
+columns come from `schema.columns`, which can add, rename (`renamedFrom`) and
+index them. A trigger fills `geom` from `longitude`/`latitude`.
+
+Example geoservice.yaml
+```yaml
+database:
+  uriSecret:
+    name: timescaledb
+    key: uri
+schema:
+  columns:
+    - name: chiefdom
+      renamedFrom: ward
+    - name: district
+      index: true
+    - name: households
+      type: bigint
+    - name: community_code
+ingress:
+  enabled: true
+  className: traefik
+  certIssuer: le-prod
+  hosts:
+    - host: geo.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+```
+```sh
+helm upgrade --install geoservice dhis2/geoservice -n data -f geoservice.yaml
+```
+Features are at `/collections/public.microplan_locations/items.json`.
+
 ## Installing SmartAI 
 [DHIS2 smartai helm chart](./charts/smartai) is published to
 https://bombeke.github.io/dhis2-helm

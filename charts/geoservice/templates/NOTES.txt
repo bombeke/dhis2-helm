@@ -1,0 +1,22 @@
+pg_featureserv is serving {{ include "geoservice.qualifiedTable" . }} as GeoJSON.
+
+{{- if .Values.schema.enabled }}
+
+Every pod applies the table definition before it starts (init container
+`schema`). Columns: id, settlement, latitude, longitude, geom
+{{- range .Values.schema.columns }}, {{ .name }}{{ end }}.
+See what it did:
+
+  kubectl logs -n {{ .Release.Namespace }} deploy/{{ include "geoservice.fullname" . }} -c schema
+{{- end }}
+
+Try it:
+
+{{- if .Values.ingress.enabled }}
+  curl {{ include "geoservice.urlBase" . | trimSuffix "/" }}/collections/{{ include "geoservice.qualifiedTable" . }}/items.json?limit=5
+{{- else }}
+  kubectl port-forward -n {{ .Release.Namespace }} svc/{{ include "geoservice.fullname" . }} {{ .Values.service.port }}
+  curl http://localhost:{{ .Values.service.port }}{{ include "geoservice.basePath" . | trimSuffix "/" }}/collections/{{ include "geoservice.qualifiedTable" . }}/items.json?limit=5
+{{- end }}
+
+Rows need only latitude and longitude: geom is set from them by a trigger.

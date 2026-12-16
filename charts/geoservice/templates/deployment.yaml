@@ -1,0 +1,193 @@
+{{- $fullname := include "geoservice.fullname" . }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $fullname }}
+  labels:
+    {{- include "geoservice.labels" . | nindent 4 }}
+  {{- with .Values.commonAnnotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- if not .Values.autoscaling.enabled }}
+  replicas: {{ .Values.replicaCount }}
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "geoservice.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      annotations:
+        # Roll the pods, and so re-run the schema step, whenever the config,
+        # the table definition or the inline password changes.
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+        {{- if include "geoservice.createSecret" . }}
+        checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
+        {{- end }}
+        {{- with .Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      labels:
+        {{- include "geoservice.selectorLabels" . | nindent 8 }}
+        {{- with .Values.commonLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+        {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      serviceAccountName: {{ include "geoservice.serviceAccountName" . }}
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      {{- with .Values.priorityClassName }}
+      priorityClassName: {{ . }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      initContainers:
+        - name: schema
+          image: {{ include "geoservice.initImage" . }}
+          imagePullPolicy: {{ .Values.initImage.pullPolicy }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          command: ["/bin/sh", "{{ include "geoservice.confDir" . }}/init.sh"]
+          env:
+            - name: HOME
+              value: /tmp
+            - name: CONF_DIR
+              value: {{ include "geoservice.confDir" . }}
+            - name: SECRET_DIR
+              value: {{ include "geoservice.secretDir" . }}
+            - name: RUNTIME_DIR
+              value: {{ include "geoservice.runtimeDir" . }}
+            - name: SCHEMA_ENABLED
+              value: {{ .Values.schema.enabled | quote }}
+            - name: DB_WAIT_TIMEOUT
+              value: {{ .Values.database.waitTimeoutSeconds | int | quote }}
+            {{- if not .Values.database.uriSecret.name }}
+            - name: DB_HOST
+              value: {{ .Values.database.host | quote }}
+            - name: DB_PORT
+              value: {{ .Values.database.port | int | quote }}
+            - name: DB_NAME
+              value: {{ .Values.database.database | quote }}
+            - name: DB_USER
+              value: {{ .Values.database.username | quote }}
+            - name: DB_SSLMODE
+              value: {{ .Values.database.sslMode | quote }}
+            {{- end }}
+            {{- include "geoservice.caEnv" . | nindent 12 }}
+          resources:
+            {{- toYaml .Values.schema.resources | nindent 12 }}
+          volumeMounts:
+            - name: config
+              mountPath: {{ include "geoservice.confDir" . }}
+              readOnly: true
+            - name: secrets
+              mountPath: {{ include "geoservice.secretDir" . }}
+              readOnly: true
+            {{- if .Values.database.tls.existingSecret }}
+            - name: tls
+              mountPath: {{ include "geoservice.tlsDir" . }}
+              readOnly: true
+            {{- end }}
+            - name: runtime
+              mountPath: {{ include "geoservice.runtimeDir" . }}
+            - name: tmp
+              mountPath: /tmp
+      containers:
+        - name: featureserv
+          image: {{ include "geoservice.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          args: ["--config", "{{ include "geoservice.runtimeDir" . }}/config.toml"]
+          {{- if or .Values.database.tls.existingSecret .Values.extraEnv }}
+          env:
+            {{- include "geoservice.caEnv" . | nindent 12 }}
+            {{- with .Values.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          {{- end }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.service.port }}
+              protocol: TCP
+          {{- $base := include "geoservice.basePath" . | trimSuffix "/" }}
+          {{- if .Values.livenessProbe.enabled }}
+          livenessProbe:
+            httpGet:
+              path: {{ $base }}/conformance.json
+              port: http
+            periodSeconds: {{ .Values.livenessProbe.periodSeconds }}
+            timeoutSeconds: {{ .Values.livenessProbe.timeoutSeconds }}
+            failureThreshold: {{ .Values.livenessProbe.failureThreshold }}
+          {{- end }}
+          {{- if .Values.readinessProbe.enabled }}
+          readinessProbe:
+            httpGet:
+              path: {{ $base }}/collections.json
+              port: http
+            periodSeconds: {{ .Values.readinessProbe.periodSeconds }}
+            timeoutSeconds: {{ .Values.readinessProbe.timeoutSeconds }}
+            failureThreshold: {{ .Values.readinessProbe.failureThreshold }}
+          {{- end }}
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - name: runtime
+              mountPath: {{ include "geoservice.runtimeDir" . }}
+              readOnly: true
+            {{- if .Values.database.tls.existingSecret }}
+            - name: tls
+              mountPath: {{ include "geoservice.tlsDir" . }}
+              readOnly: true
+            {{- end }}
+            - name: tmp
+              mountPath: /tmp
+            {{- with .Values.extraVolumeMounts }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+      volumes:
+        - name: config
+          configMap:
+            name: {{ $fullname }}
+            defaultMode: 0444
+        {{- include "geoservice.secretVolume" . | nindent 8 }}
+        {{- if .Values.database.tls.existingSecret }}
+        - name: tls
+          secret:
+            secretName: {{ .Values.database.tls.existingSecret }}
+            defaultMode: 0440
+        {{- end }}
+        - name: runtime
+          emptyDir:
+            medium: Memory
+            sizeLimit: 1Mi
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
+        {{- with .Values.extraVolumes }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.topologySpreadConstraints }}
+      topologySpreadConstraints:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

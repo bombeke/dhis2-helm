@@ -1,0 +1,20 @@
+{{- include "geoservice.validate" . }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "geoservice.fullname" . }}
+  labels:
+    {{- include "geoservice.labels" . | nindent 4 }}
+  {{- with .Values.commonAnnotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+data:
+  config.toml: |
+    {{- include "geoservice.configToml" . | nindent 4 }}
+  {{- if .Values.schema.enabled }}
+  schema.sql: |
+    {{- include "geoservice.schemaSql" . | nindent 4 }}
+  {{- end }}
+  init.sh: |
+    {{- .Files.Get "files/init.sh" | nindent 4 }}
